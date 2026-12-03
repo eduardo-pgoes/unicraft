@@ -6,6 +6,8 @@ import { isTypingTarget } from '../ui/input';
 import { playPlace, playBreak } from '../audio/sfx';
 
 const CENTER_SCREEN = new THREE.Vector2();
+const BLOCK_REACH = 3;
+const ENTITY_REACH = 4;
 
 export class Player {
   height = 1.75;
@@ -25,9 +27,12 @@ export class Player {
   controls = new PointerLockControls(this.camera, document.body);
   debugCamera = false;
 
-  raycaster = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(), 0, 3);
+  raycaster = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(), 0, BLOCK_REACH);
   selectedCoords = null;
   activeBlockId = blocks.empty.id;
+  targets = [];
+  targetEntity = null;
+  dialog = null;
 
   tool = {
     // Group that will contain the tool mesh
@@ -86,9 +91,11 @@ export class Player {
 
   onCameraLock() {
     document.getElementById('overlay').style.visibility = 'hidden';
+    document.getElementById('crosshair').hidden = false;
   }
 
   onCameraUnlock() {
+    document.getElementById('crosshair').hidden = true;
     if (!this.debugCamera) {
       document.getElementById('overlay').style.visibility = 'visible';
     }
@@ -113,9 +120,17 @@ export class Player {
    */
   updateRaycaster(world) {
     this.raycaster.setFromCamera(CENTER_SCREEN, this.camera);
+    this.raycaster.far = ENTITY_REACH;
+    const entityHit = this.nearestEntityHit();
+    this.raycaster.far = BLOCK_REACH;
     const intersections = this.raycaster.intersectObject(world, true);
 
-    if (intersections.length > 0) {
+    this.targetEntity = null;
+    if (entityHit && (intersections.length === 0 || entityHit.distance < intersections[0].distance)) {
+      this.targetEntity = entityHit.entity;
+      this.selectedCoords = null;
+      this.selectionHelper.visible = false;
+    } else if (intersections.length > 0) {
       const intersection = intersections[0];
 
       // Get the chunk associated with the selected block
@@ -143,6 +158,25 @@ export class Player {
       this.selectedCoords = null;
       this.selectionHelper.visible = false;
     }
+  }
+
+  nearestEntityHit() {
+    for (const hit of this.raycaster.intersectObjects(this.targets, true)) {
+      let obj = hit.object;
+      while (obj && !obj.entityRef) obj = obj.parent;
+      const entity = obj?.entityRef;
+      if (entity?.targetable()) return { entity, distance: hit.distance };
+    }
+    return null;
+  }
+
+  interactWith(entity) {
+    if (entity.interact) {
+      this.dialog.open(entity, this);
+    } else {
+      entity.hit(this.position);
+    }
+    this.swingTool();
   }
 
   /**
@@ -291,6 +325,14 @@ export class Player {
       case 'KeyD':
         this.input.x = this.maxSpeed;
         break;
+      case 'KeyE':
+        if (event.repeat) break;
+        if (this.dialog?.isOpen) {
+          this.dialog.advance();
+        } else if (this.targetEntity?.interact) {
+          this.interactWith(this.targetEntity);
+        }
+        break;
       case 'KeyR':
         if (event.repeat) break;
         this.position.y = 32;
@@ -339,6 +381,14 @@ export class Player {
    */
   onMouseDown(event) {
     if (this.controls.isLocked) {
+      if (this.dialog?.isOpen) {
+        this.dialog.advance();
+        return;
+      }
+      if (this.targetEntity) {
+        this.interactWith(this.targetEntity);
+        return;
+      }
       // Is a block selected?
       if (this.selectedCoords) {
         // If active block is an empty block, then we are in delete mode
@@ -359,20 +409,24 @@ export class Player {
           if (added) playPlace(this.activeBlockId);
         }
 
-        // If the tool isn't currently animating, trigger the animation
-        if (!this.tool.animate) {
-          this.tool.animate = true;
-          this.tool.animationStart = performance.now();
-
-          // Clear the existing timeout so it doesn't cancel our new animation
-          clearTimeout(this.tool.animation);
-
-          // Stop the animation after 1.5 cycles
-          this.tool.animation = setTimeout(() => {
-            this.tool.animate = false;
-          }, 3 * Math.PI / this.tool.animationSpeed);
-        }
+        this.swingTool();
       }
+    }
+  }
+
+  swingTool() {
+    // If the tool isn't currently animating, trigger the animation
+    if (!this.tool.animate) {
+      this.tool.animate = true;
+      this.tool.animationStart = performance.now();
+
+      // Clear the existing timeout so it doesn't cancel our new animation
+      clearTimeout(this.tool.animation);
+
+      // Stop the animation after 1.5 cycles
+      this.tool.animation = setTimeout(() => {
+        this.tool.animate = false;
+      }, 3 * Math.PI / this.tool.animationSpeed);
     }
   }
 

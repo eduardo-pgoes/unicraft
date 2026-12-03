@@ -96,3 +96,65 @@ export function playBreak(blockId) {
   noiseBurst(t + 0.025 * jitter(0.4), 0.06, 'highpass', m.band * 1.5 * pitch, 0.5, m.crunch * 0.8, 0.04);
   thump(t, m.thunk * 0.7 * pitch, 0.5, 0.07, 'triangle');
 }
+
+function voice(t, type, freqs, filterFreq, q, peak, attack, decay) {
+  const osc = ctx.createOscillator();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freqs[0], t);
+  const step = (attack + decay) / (freqs.length - 1);
+  freqs.slice(1).forEach((f, i) => osc.frequency.linearRampToValueAtTime(f, t + step * (i + 1)));
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = filterFreq;
+  filter.Q.value = q;
+  osc.connect(filter).connect(envelope(t, peak, attack, decay));
+  osc.start(t);
+  osc.stop(t + attack + decay + 0.05);
+  return osc;
+}
+
+export function playMoo(hurt = false) {
+  if (!audio()) return;
+  const t = ctx.currentTime;
+  const p = jitter(0.08) * (hurt ? 1.35 : 1);
+  const len = hurt ? 0.45 : 0.85;
+  const osc = voice(t, 'sawtooth', [95 * p, 135 * p, 120 * p, 85 * p], 650 * p, 4, 0.5, 0.12, len);
+  const lfo = ctx.createOscillator();
+  const depth = ctx.createGain();
+  lfo.frequency.value = 6;
+  depth.gain.value = 4 * p;
+  lfo.connect(depth).connect(osc.frequency);
+  lfo.start(t);
+  lfo.stop(t + len + 0.2);
+  noiseBurst(t, 0.15, 'lowpass', 500, 0.7, 0.12, 0.12);
+}
+
+export function playCluck(hurt = false) {
+  if (!audio()) return;
+  const t = ctx.currentTime;
+  const count = hurt ? 1 : 2 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < count; i++) {
+    const at = t + i * 0.11 * jitter(0.2);
+    const p = jitter(0.1) * (hurt ? 1.4 : 1);
+    voice(at, 'triangle', [1250 * p, 620 * p], 2600, 2, 0.45, 0.005, hurt ? 0.16 : 0.07);
+    noiseBurst(at, 0.03, 'highpass', 3000, 0.7, 0.18, 0.02);
+  }
+}
+
+export function playPoof() {
+  if (!audio()) return;
+  const t = ctx.currentTime;
+  noiseBurst(t, 0.35, 'lowpass', 1400 * jitter(0.1), 0.6, 0.6, 0.3);
+  thump(t, 70 * jitter(0.1), 0.6, 0.18);
+}
+
+export function playBlip() {
+  if (!audio()) return;
+  const t = ctx.currentTime;
+  const syllables = 2 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < syllables; i++) {
+    const at = t + i * 0.09;
+    const f = 180 * jitter(0.25);
+    voice(at, 'square', [f, f * 0.85], 900, 1.5, 0.22, 0.01, 0.07);
+  }
+}

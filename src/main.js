@@ -9,6 +9,7 @@ import { ModelLoader } from './player/modelLoader';
 import { Animals } from './entities/animals';
 import { Steve } from './entities/steve.js';
 import { Villager } from './entities/villager.js';
+import { Dialog } from './ui/dialog.js';
 
 
 // Renderer setup
@@ -39,6 +40,10 @@ const steve = new Steve(player);
 scene.add(steve);
 const villager = new Villager(world);
 scene.add(villager);
+
+const dialog = new Dialog();
+player.dialog = dialog;
+player.targets = [animals, villager];
 
 // Camera setup
 const orbitCamera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
@@ -112,6 +117,7 @@ function animate() {
 
   // Atualizar personagens tambem durante a visualizacao externa.
   villager.update(dt, player.position);
+  dialog.update(dt, player);
   steve.update(dt, !player.controls.isLocked);
   if (!player.controls.isLocked) controls.update();
   renderer.render(scene, player.controls.isLocked ? player.camera : orbitCamera);
