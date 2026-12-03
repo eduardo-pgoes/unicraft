@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { blocks } from '../world/blocks.js';
 
+const notGround = new Set([
+  blocks.empty.id,
+  blocks.cloud.id,
+  blocks.leaves.id,
+  blocks.jungleLeaves.id,
+  blocks.snowLeaves.id
+]);
+
 // Carregamento de texturas pixel-art (mesmo padrao de blocks.js) para que o
 // mapeamento UV das caixas do NPC fique nitido e sem interpolacao.
 const textureLoader = new THREE.TextureLoader();
@@ -91,7 +99,7 @@ export class Villager extends THREE.Group {
     if (!chunk || !chunk.loaded) return null;
     for (let y = this.world.chunkSize.height - 1; y >= 0; y--) {
       const id = this.world.getBlock(bx, y, bz)?.id;
-      if (id != null && id !== blocks.empty.id) {
+      if (id != null && !notGround.has(id)) {
         const above = this.world.getBlock(bx, y + 1, bz)?.id ?? blocks.empty.id;
         const head = this.world.getBlock(bx, y + 2, bz)?.id ?? blocks.empty.id;
         if (above !== blocks.empty.id || head !== blocks.empty.id) return null;
