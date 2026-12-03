@@ -4,6 +4,13 @@ import { RNG } from './rng';
 import { blocks, resources } from './blocks';
 
 const geometry = new THREE.BoxGeometry();
+const waterGeometry = new THREE.PlaneGeometry();
+const waterMaterial = new THREE.MeshLambertMaterial({
+  color: 0x9090e0,
+  transparent: true,
+  opacity: 0.5,
+  side: THREE.DoubleSide
+});
 
 export class WorldChunk extends THREE.Group {
   /**
@@ -271,14 +278,7 @@ export class WorldChunk extends THREE.Group {
   }
 
   generateWater() {
-    const material = new THREE.MeshLambertMaterial({
-      color: 0x9090e0,
-      transparent: true,
-      opacity: 0.5,
-      side: THREE.DoubleSide
-    });
-
-    const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(), material);
+    const waterMesh = new THREE.Mesh(waterGeometry, waterMaterial);
     waterMesh.rotateX(-Math.PI / 2.0);
     waterMesh.position.set(
       this.size.width / 2,
@@ -295,47 +295,68 @@ export class WorldChunk extends THREE.Group {
     * Generates the 3D representation of the world from the world data
     */
   generateMeshes() {
-    this.clear();
+    this.disposeInstances();
 
     this.generateWater();
 
-    const maxCount = this.size.width * this.size.width * this.size.height;
-
-    // Creating a lookup table where the key is the block id
-    const meshes = {};
-    Object.values(blocks)
-      .filter(blockType => blockType.id !== blocks.empty.id)
-      .forEach(blockType => {
-        const mesh = new THREE.InstancedMesh(geometry, blockType.material, maxCount);
-        mesh.name = blockType.id;
-        mesh.count = 0;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        meshes[blockType.id] = mesh;
-      });
-
-    const matrix = new THREE.Matrix4();
+    const visibleBlocks = [];
+    const counts = {};
     for (let x = 0; x < this.size.width; x++) {
       for (let y = 0; y < this.size.height; y++) {
         for (let z = 0; z < this.size.width; z++) {
           const blockId = this.getBlock(x, y, z).id;
 
-          if (blockId === blocks.empty.id) continue;
+          if (blockId === blocks.empty.id || this.isBlockObscured(x, y, z)) continue;
 
-          const mesh = meshes[blockId];
-          const instanceId = mesh.count;
-
-          if (!this.isBlockObscured(x, y, z)) {
-            matrix.setPosition(x, y, z);
-            mesh.setMatrixAt(instanceId, matrix);
-            this.setBlockInstanceId(x, y, z, instanceId);
-            mesh.count++;
-          }
+          visibleBlocks.push([x, y, z, blockId]);
+          counts[blockId] = (counts[blockId] ?? 0) + 1;
         }
       }
     }
 
-    this.add(...Object.values(meshes));
+    const meshes = {};
+    for (const blockId in counts) {
+      meshes[blockId] = this.createInstancedMesh(Number(blockId), counts[blockId]);
+    }
+
+    const matrix = new THREE.Matrix4();
+    for (const [x, y, z, blockId] of visibleBlocks) {
+      const mesh = meshes[blockId];
+      const instanceId = mesh.count;
+      matrix.setPosition(x, y, z);
+      mesh.setMatrixAt(instanceId, matrix);
+      this.setBlockInstanceId(x, y, z, instanceId);
+      mesh.count++;
+    }
+
+    const instancedMeshes = Object.values(meshes);
+    if (instancedMeshes.length > 0) this.add(...instancedMeshes);
+  }
+
+  createInstancedMesh(blockId, capacity) {
+    const blockType = Object.values(blocks).find((type) => type.id === blockId);
+    const mesh = new THREE.InstancedMesh(geometry, blockType.material, capacity);
+    mesh.name = blockId;
+    mesh.count = 0;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  getInstancedMeshWithRoom(blockId) {
+    const mesh = this.children.find((instanceMesh) => instanceMesh.name === blockId);
+    if (mesh && mesh.count < mesh.instanceMatrix.count) return mesh;
+
+    const capacity = Math.max(16, (mesh?.instanceMatrix.count ?? 0) * 2);
+    const grown = this.createInstancedMesh(blockId, capacity);
+    if (mesh) {
+      grown.instanceMatrix.array.set(mesh.instanceMatrix.array);
+      grown.count = mesh.count;
+      this.remove(mesh);
+      mesh.dispose();
+    }
+    this.add(grown);
+    return grown;
   }
 
   /**
@@ -347,7 +368,7 @@ export class WorldChunk extends THREE.Group {
   */
   getBlock(x, y, z) {
     if (this.inBounds(x, y, z)) {
-      return this.data[x][y][z];
+      return this.data[x]?.[y]?.[z] ?? null;
     } else {
       return null;
     }
@@ -361,7 +382,7 @@ export class WorldChunk extends THREE.Group {
    * @param {number} blockId
    */
   addBlock(x, y, z, blockId) {
-    if (this.getBlock(x, y, z).id === blocks.empty.id) {
+    if (this.getBlock(x, y, z)?.id === blocks.empty.id) {
       this.setBlockId(x, y, z, blockId);
       this.addBlockInstance(x, y, z);
       this.dataStore.set(this.position.x, this.position.z, x, y, z, blockId);
@@ -435,8 +456,7 @@ export class WorldChunk extends THREE.Group {
 
     // Verify the block exists, it isn't an empty block type, and it doesn't already have an instance
     if (block && block.id !== blocks.empty.id && block.instanceId === null) {
-      // Get the mesh and instance id of the block
-      const mesh = this.children.find((instanceMesh) => instanceMesh.name === block.id);
+      const mesh = this.getInstancedMeshWithRoom(block.id);
       const instanceId = mesh.count++;
       this.setBlockInstanceId(x, y, z, instanceId);
 

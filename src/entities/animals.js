@@ -98,7 +98,7 @@ export class Animals extends THREE.Group {
     for (let y = this.world.chunkSize.height - 2; y >= 0; y--) {
       const block = this.world.getBlock(bx, y, bz);
       if (!block) return null; // Chunk not loaded yet.
-      if (block.id === blocks.grass.id || block.id === blocks.sand.id || block.id === blocks.snow.id || block.id === blocks.dirt.id) {
+      if (block.id === blocks.grass.id || block.id === blocks.jungleGrass.id || block.id === blocks.sand.id || block.id === blocks.snow.id || block.id === blocks.dirt.id) {
         const above = this.world.getBlock(bx, y + 1, bz);
         const above2 = this.world.getBlock(bx, y + 2, bz);
         if (above?.id === blocks.empty.id && above2?.id === blocks.empty.id) return y + 0.5;
@@ -116,7 +116,10 @@ export class Animals extends THREE.Group {
         const x = playerPosition.x + (Math.random() - 0.5) * 34;
         const z = playerPosition.z + (Math.random() - 0.5) * 34;
         const height = this.surface(x, z);
-        if (height === null) continue;
+        if (height === null) {
+          animal.root.visible = false;
+          continue;
+        }
         animal.x = x; animal.z = z;
         animal.root.position.set(x, height, z);
         animal.ready = true;
@@ -151,7 +154,7 @@ export class Animals extends THREE.Group {
           animal.root.position.y, currentGround, 12, dt
         );
       }
-      animal.root.rotation.y = animal.heading;
+      animal.root.rotation.y = -animal.heading;
       animal.root.visible = animal.ready;
       animal.phase += dt * 8;
       animal.legs.forEach((leg, index) => {
