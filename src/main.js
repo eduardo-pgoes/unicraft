@@ -31,6 +31,7 @@ const animals = new Animals(world);
 scene.add(animals);
 
 const player = new Player(scene, world);
+world.player = player;
 const physics = new Physics(scene);
 
 const steve = new Steve(player);

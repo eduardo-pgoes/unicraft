@@ -1,6 +1,17 @@
 import * as THREE from 'three';
 import { WorldChunk } from './worldChunk';
 import { DataStore } from './dataStore';
+import { blocks } from './blocks';
+
+function assignDeep(target, source) {
+  for (const key of Object.keys(source)) {
+    if (typeof source[key] === 'object' && source[key] !== null && typeof target[key] === 'object') {
+      assignDeep(target[key], source[key]);
+    } else {
+      target[key] = source[key];
+    }
+  }
+}
 
 export class World extends THREE.Group {
 
@@ -49,6 +60,7 @@ export class World extends THREE.Group {
   };
 
   dataStore = new DataStore();
+  player = null;
 
   constructor(seed = 0) {
     super();
@@ -69,16 +81,27 @@ export class World extends THREE.Group {
   save() {
     localStorage.setItem('minecraft_params', JSON.stringify(this.params));
     localStorage.setItem('minecraft_data', JSON.stringify(this.dataStore.data));
-    document.getElementById('status').innerHTML = 'GAME SAVED';
-    setTimeout(() => document.getElementById('status').innerHTML = '', 3000);
+    this.showStatus('GAME SAVED');
   }
 
   load() {
-    this.params = JSON.parse(localStorage.getItem('minecraft_params'));
-    this.dataStore.data = JSON.parse(localStorage.getItem('minecraft_data'));
-    document.getElementById('status').innerHTML = 'GAME LOADED';
-    setTimeout(() => document.getElementById('status').innerHTML = '', 3000);
+    const params = localStorage.getItem('minecraft_params');
+    const data = localStorage.getItem('minecraft_data');
+    if (!params || !data) {
+      this.showStatus('NO SAVED GAME');
+      return;
+    }
+
+    assignDeep(this.params, JSON.parse(params));
+    this.dataStore.data = JSON.parse(data);
+    this.showStatus('GAME LOADED');
     this.generate();
+    this.dispatchEvent({ type: 'load' });
+  }
+
+  showStatus(text) {
+    document.getElementById('status').innerHTML = text;
+    setTimeout(() => document.getElementById('status').innerHTML = '', 3000);
   }
 
   generate(clearCache = false) {
@@ -88,9 +111,41 @@ export class World extends THREE.Group {
 
     this.disposeChunks();
 
-    for (let x = -this.drawDistance; x <= this.drawDistance; x++) {
-      for (let z = -this.drawDistance; z <= this.drawDistance; z++) {
-        this.generateChunk(x, z);
+    const center = this.player
+      ? this.worldToChunkCoords(this.player.position.x, 0, this.player.position.z).chunk
+      : { x: 0, z: 0 };
+
+    for (let x = center.x - this.drawDistance; x <= center.x + this.drawDistance; x++) {
+      for (let z = center.z - this.drawDistance; z <= center.z + this.drawDistance; z++) {
+        const nearPlayer = Math.abs(x - center.x) <= 1 && Math.abs(z - center.z) <= 1;
+        this.generateChunk(x, z, nearPlayer);
+      }
+    }
+
+    if (this.player) {
+      this.liftPlayerIfBuried(this.player);
+    }
+  }
+
+  liftPlayerIfBuried(player) {
+    const x = Math.round(player.position.x);
+    const z = Math.round(player.position.z);
+    const isSolid = (y) => {
+      const id = this.getBlock(x, y, z)?.id;
+      return id !== undefined && id !== blocks.empty.id && id !== blocks.cloud.id;
+    };
+
+    let buried = false;
+    for (let y = Math.ceil(player.position.y - player.height); y <= Math.floor(player.position.y); y++) {
+      if (isSolid(y)) buried = true;
+    }
+    if (!buried) return;
+
+    for (let y = this.chunkSize.height - 1; y >= 0; y--) {
+      if (isSolid(y)) {
+        player.position.y = y + 0.5 + player.height;
+        player.velocity.set(0, 0, 0);
+        return;
       }
     }
   }
@@ -184,7 +239,7 @@ export class World extends THREE.Group {
    * @param {number} x 
    * @param {number} z
    */
-  generateChunk(x, z) {
+  generateChunk(x, z, sync = false) {
     const chunk = new WorldChunk(this.chunkSize, this.params, this.dataStore);
     chunk.position.set(
       x * this.chunkSize.width,
@@ -192,7 +247,7 @@ export class World extends THREE.Group {
       z * this.chunkSize.width);
     chunk.userData = { x, z };
 
-    if (this.asyncLoading) {
+    if (this.asyncLoading && !sync) {
       requestIdleCallback(chunk.generate.bind(chunk), { timeout: 1000 });
     } else {
       chunk.generate();
