@@ -19,7 +19,9 @@ export class Physics {
 
   // Physic simulation rate
   simulationRate = 250;
-  stepSize = 1 / this.simulationRate;
+  get stepSize() {
+    return 1 / this.simulationRate;
+  }
   // Accumulator to keep track of leftover dt
   accumulator = 0;
 

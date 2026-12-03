@@ -149,8 +149,8 @@ export class Player {
    */
   applyInputs(dt) {
     if (this.controls.isLocked === true) {
-      this.velocity.x = this.input.x * (this.sprinting ? 1.5 : 1);
-      this.velocity.z = this.input.z * (this.sprinting ? 1.5 : 1);
+      this.velocity.x = Math.sign(this.input.x) * this.maxSpeed * (this.sprinting ? 1.5 : 1);
+      this.velocity.z = Math.sign(this.input.z) * this.maxSpeed * (this.sprinting ? 1.5 : 1);
       this.controls.moveRight(this.velocity.x * dt);
       this.controls.moveForward(this.velocity.z * dt);
       this.position.y += this.velocity.y * dt;
