@@ -12,8 +12,8 @@ export function setupUI(world, player, physics, scene, lights) {
   const gui = new GUI();
 
   const lightingFolder = gui.addFolder('Iluminacao');
-  lightingFolder.add(lights.sun, 'visible').name('Luz direcional (L)');
-  lightingFolder.add(lights.ambient, 'visible').name('Luz ambiente (K)');
+  lightingFolder.add(lights.sun, 'visible').name('Luz direcional (L)').listen();
+  lightingFolder.add(lights.ambient, 'visible').name('Luz ambiente (K)').listen();
 
   const playerFolder = gui.addFolder('Player');
   playerFolder.add(player, 'maxSpeed', 1, 20, 0.1).name('Max Speed');
@@ -34,11 +34,11 @@ export function setupUI(world, player, physics, scene, lights) {
   const terrainFolder = worldFolder.addFolder('Terrain').close();
   terrainFolder.add(world.params, 'seed', 0, 10000, 1).name('Seed');
   terrainFolder.add(world.params.terrain, 'scale', 10, 100).name('Scale');
-  terrainFolder.add(world.params.terrain, 'magnitude', 0, 1).name('Magnitude');
+  terrainFolder.add(world.params.terrain, 'magnitude', 0, 32).name('Magnitude');
   terrainFolder.add(world.params.terrain, 'offset', 0, 32, 1).name('Offset');
   terrainFolder.add(world.params.terrain, 'waterOffset', 0, 32, 1).name('Water Offset');
 
-  const biomesFolder = gui.addFolder('Biomes');
+  const biomesFolder = worldFolder.addFolder('Biomes').close();
   biomesFolder.add(world.params.biomes, 'scale', 100, 10000).name('Biome Scale');
   biomesFolder.add(world.params.biomes.variation, 'amplitude', 0, 1).name('Variation Amplitude');
   biomesFolder.add(world.params.biomes.variation, 'scale', 10, 500).name('Variation Scale');
@@ -67,8 +67,17 @@ export function setupUI(world, player, physics, scene, lights) {
   cloudsFolder.add(world.params.clouds, 'density', 0, 1).name('Density');
   cloudsFolder.add(world.params.clouds, 'scale', 1, 100, 1).name('Scale');
 
-  worldFolder.onFinishChange((event) => {
-    world.generate(true);
+  worldFolder.onFinishChange(({ object, property }) => {
+    if (object === scene.fog || property === 'asyncLoading') return;
+    if (property === 'drawDistance') {
+      world.update(player);
+      return;
+    }
+    world.generate(object === world.params && property === 'seed');
+  });
+
+  world.addEventListener('load', () => {
+    gui.controllersRecursive().forEach((controller) => controller.updateDisplay());
   });
 
   gui.hide(); // Inicia com o painel de comandos oculto. U mostra/oculta.
