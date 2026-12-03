@@ -161,7 +161,7 @@ export class Physics {
   resolveCollisions(collisions, player) {
     // Resolve the collisions in order of the smallest overlap to the largest
     collisions.sort((a, b) => {
-      return a.overlap < b.overlap;
+      return a.overlap - b.overlap;
     });
 
     for (const collision of collisions) {
