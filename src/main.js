@@ -4,6 +4,7 @@ import { World } from './world/world';
 import { Player } from './player/player';
 import { Physics } from './player/physics';
 import { setupUI } from './ui/ui';
+import { isTypingTarget } from './ui/input';
 import { ModelLoader } from './player/modelLoader';
 import { Animals } from './entities/animals';
 import { Steve } from './entities/steve.js';
@@ -78,7 +79,7 @@ function setupLights() {
 
 // L = sol direcional; K = luz ambiente. Cada fonte pode ser desligada separadamente.
 document.addEventListener('keydown', (event) => {
-  if (event.repeat || event.target instanceof HTMLInputElement) return;
+  if (event.repeat || isTypingTarget(event.target)) return;
   if (event.code === 'KeyL') sun.visible = !sun.visible;
   if (event.code === 'KeyK') ambient.visible = !ambient.visible;
 });

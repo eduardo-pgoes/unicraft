@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WorldChunk } from './worldChunk';
 import { DataStore } from './dataStore';
 import { blocks } from './blocks';
+import { isTypingTarget } from '../ui/input';
 
 function assignDeep(target, source) {
   for (const key of Object.keys(source)) {
@@ -67,6 +68,7 @@ export class World extends THREE.Group {
     this.seed = seed;
 
     document.addEventListener('keydown', (ev) => {
+      if (ev.repeat || isTypingTarget(ev.target)) return;
       switch (ev.code) {
         case 'KeyI':
           this.save();

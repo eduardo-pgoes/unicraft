@@ -1,6 +1,7 @@
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import { resources } from '../world/blocks';
 import { Physics } from '../player/physics';
+import { isTypingTarget } from './input';
 
 /**
  * Sets up the UI controls
@@ -83,7 +84,7 @@ export function setupUI(world, player, physics, scene, lights) {
   gui.hide(); // Inicia com o painel de comandos oculto. U mostra/oculta.
 
   document.addEventListener('keydown', (event) => {
-    if (event.code === 'KeyU' && !event.repeat) {
+    if (event.code === 'KeyU' && !event.repeat && !isTypingTarget(event.target)) {
       if (gui._hidden) {
         gui.show();
       } else {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { World } from '../world/world';
 import { blocks } from '../world/blocks';
+import { isTypingTarget } from '../ui/input';
 
 const CENTER_SCREEN = new THREE.Vector2();
 
@@ -230,6 +231,20 @@ export class Player {
    * @param {KeyboardEvent} event 
    */
   onKeyDown(event) {
+    if (isTypingTarget(event.target)) return;
+
+    if (event.code === 'F10') {
+      event.preventDefault();
+      if (event.repeat) return;
+      this.debugCamera = this.controls.isLocked;
+      if (this.debugCamera) {
+        this.controls.unlock();
+      } else {
+        this.controls.lock();
+      }
+      return;
+    }
+
     if (!this.controls.isLocked) {
       this.debugCamera = false;
       this.controls.lock();
@@ -245,11 +260,19 @@ export class Player {
       case 'Digit6':
       case 'Digit7':
       case 'Digit8':
+      case 'Numpad0':
+      case 'Numpad1':
+      case 'Numpad2':
+      case 'Numpad3':
+      case 'Numpad4':
+      case 'Numpad5':
+      case 'Numpad6':
+      case 'Numpad7':
+      case 'Numpad8':
         // Update the selected toolbar icon
         document.getElementById(`toolbar-${this.activeBlockId}`)?.classList.remove('selected');
-        document.getElementById(`toolbar-${event.key}`)?.classList.add('selected');
-
-        this.activeBlockId = Number(event.key);
+        this.activeBlockId = Number(event.code.slice(-1));
+        document.getElementById(`toolbar-${this.activeBlockId}`)?.classList.add('selected');
 
         // Update the pickaxe visibility
         this.tool.container.visible = (this.activeBlockId === 0);
@@ -268,7 +291,7 @@ export class Player {
         this.input.x = this.maxSpeed;
         break;
       case 'KeyR':
-        if (this.repeat) break;
+        if (event.repeat) break;
         this.position.y = 32;
         this.velocity.set(0, 0, 0);
         break;
@@ -280,10 +303,6 @@ export class Player {
         if (this.onGround) {
           this.velocity.y += this.jumpSpeed;
         }
-        break;
-      case 'F10':
-        this.debugCamera = true;
-        this.controls.unlock();
         break;
     }
   }
