@@ -1,6 +1,27 @@
 import * as THREE from 'three';
 import { blocks } from '../world/blocks.js';
 
+const CONVERSATIONS = [
+  [
+    'Ola! Bem-vindo ao Unicraft.',
+    'Eu sou o aldeao daqui. Ando por ai, olho os blocos, julgo as construcoes.',
+    'Dica: aperte 0 para a picareta e 1-8 para escolher um bloco.',
+  ],
+  [
+    'Voce de novo! Ja salvou o mundo? I salva, O carrega.',
+    'Cuidado com as vacas. Elas guardam rancor.',
+  ],
+  [
+    'Sabia que o mundo nao tem fim? Minhas pernas tem.',
+    'Se cutucar uma galinha tres vezes... nem me pergunte o que acontece.',
+  ],
+  [
+    'Hmm.',
+    'Hmmm.',
+    'Era so isso mesmo. Bom passeio!',
+  ],
+];
+
 const notGround = new Set([
   blocks.empty.id,
   blocks.cloud.id,
@@ -37,6 +58,9 @@ export class Villager extends THREE.Group {
     this.targetY = this.position.y;
     this.waitingForTerrain = ground === null;
     this.rotation.y = this.direction;
+    this.entityRef = this;
+    this.talkingTo = null;
+    this.conversation = 0;
   }
 
   buildModel() {
@@ -131,7 +155,12 @@ export class Villager extends THREE.Group {
     }
     this.visible = true;
     this.decisionTimer -= dt;
-    if (this.decisionTimer <= 0) {
+    if (this.talkingTo) {
+      this.walking = false;
+      this.decisionTimer = 1.5;
+      const target = this.talkingTo.position;
+      this.direction = Math.atan2(target.x - this.position.x, target.z - this.position.z);
+    } else if (this.decisionTimer <= 0) {
       this.walking = Math.random() > 0.20;
       this.direction += (Math.random() - 0.5) * 2.5;
       this.decisionTimer = 1 + Math.random() * 2.8;
@@ -167,6 +196,20 @@ export class Villager extends THREE.Group {
 
   interact(player) {
     // Ponto de extensao para dialogos, trocas e missoes.
-    return 'Ola! Bem-vindo ao Unicraft.';
+    const lines = CONVERSATIONS[this.conversation % CONVERSATIONS.length];
+    this.conversation++;
+    return lines;
+  }
+
+  targetable() {
+    return this.visible && !this.waitingForTerrain;
+  }
+
+  startTalking(player) {
+    this.talkingTo = player;
+  }
+
+  stopTalking() {
+    this.talkingTo = null;
   }
 }

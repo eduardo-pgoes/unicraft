@@ -1,5 +1,25 @@
 import * as THREE from 'three';
 import { blocks } from '../world/blocks';
+import { playMoo, playCluck, playPoof } from '../audio/sfx';
+
+const MAX_HP = 3;
+const FLEE_TIME = 2.5;
+const FLINCH_TIME = 0.3;
+const DYING_TIME = 0.45;
+const RESPAWN_TIME = 6;
+const GRAVITY = 25;
+const HURT_COLOR = new THREE.Color(0xaa0000);
+const NO_COLOR = new THREE.Color(0x000000);
+
+function ownMaterials(root) {
+  const materials = new Set();
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+    obj.material = Array.isArray(obj.material) ? obj.material.map((m) => m.clone()) : obj.material.clone();
+    [].concat(obj.material).forEach((m) => materials.add(m));
+  });
+  return [...materials];
+}
 
 const materials = {
   white: new THREE.MeshLambertMaterial({ color: 0xf3f0e5 }),
@@ -89,8 +109,47 @@ export class Animals extends THREE.Group {
       const type = i % 2 === 0 ? 'chicken' : 'cow';
       const model = makeAnimal(type);
       this.add(model.root);
-      this.animals.push({ ...model, type, x: (Math.random() - 0.5) * 32, z: (Math.random() - 0.5) * 32, heading: Math.random() * Math.PI * 2, turnIn: 0, phase: Math.random() * 10, ready: false });
+      const animal = { ...model, type, x: (Math.random() - 0.5) * 32, z: (Math.random() - 0.5) * 32, heading: Math.random() * Math.PI * 2, turnIn: 0, phase: Math.random() * 10, ready: false,
+        materials: ownMaterials(model.root), y: 0, hp: MAX_HP, flee: 0, flinch: 0, hop: 0, hopV: 0, dying: 0, respawnIn: 0 };
+      animal.targetable = () => this.targetable(animal);
+      animal.hit = (from) => this.hit(animal, from);
+      model.root.entityRef = animal;
+      this.animals.push(animal);
     }
+  }
+
+  targetable(animal) {
+    return animal.ready && animal.dying <= 0 && animal.respawnIn <= 0;
+  }
+
+  hit(animal, from) {
+    if (!this.targetable(animal)) return;
+    animal.hp -= 1;
+    animal.flinch = FLINCH_TIME;
+    animal.hopV = 6;
+    const sound = animal.type === 'cow' ? playMoo : playCluck;
+    if (animal.hp <= 0) {
+      animal.dying = DYING_TIME;
+      sound(true);
+      playPoof();
+      return;
+    }
+    sound(true);
+    animal.heading = Math.atan2(animal.x - from.x, -(animal.z - from.z));
+    animal.flee = FLEE_TIME;
+    animal.turnIn = FLEE_TIME;
+  }
+
+  updateEffects(animal, dt) {
+    animal.flinch = Math.max(0, animal.flinch - dt);
+    const f = animal.flinch / FLINCH_TIME;
+    animal.root.scale.set(1 + 0.15 * f, 1 - 0.25 * f, 1 + 0.15 * f);
+    const color = f > 0 || animal.dying > 0 ? HURT_COLOR : NO_COLOR;
+    animal.materials.forEach((m) => m.emissive.copy(color));
+    animal.hopV -= GRAVITY * dt;
+    animal.hop = Math.max(0, animal.hop + animal.hopV * dt);
+    if (animal.hop === 0) animal.hopV = 0;
+    animal.root.position.y = animal.y + animal.hop;
   }
 
   surface(x, z) {
@@ -110,6 +169,25 @@ export class Animals extends THREE.Group {
   update(delta, playerPosition) {
     const dt = Math.min(delta, 0.05);
     for (const animal of this.animals) {
+      if (animal.dying > 0) {
+        animal.dying -= dt;
+        const t = 1 - Math.max(0, animal.dying) / DYING_TIME;
+        animal.root.rotation.z = t * Math.PI / 2;
+        this.updateEffects(animal, dt);
+        if (animal.dying <= 0) {
+          animal.root.visible = false;
+          animal.respawnIn = RESPAWN_TIME;
+        }
+        continue;
+      }
+      if (animal.respawnIn > 0) {
+        animal.respawnIn -= dt;
+        if (animal.respawnIn > 0) continue;
+        animal.ready = false;
+        animal.hp = MAX_HP;
+        animal.flee = 0;
+        animal.root.rotation.z = 0;
+      }
       // Reposition animals if their chunk is no longer available.
       if (animal.ready && animal.root.position.distanceTo(playerPosition) > 65) animal.ready = false;
       if (!animal.ready) {
@@ -121,6 +199,7 @@ export class Animals extends THREE.Group {
           continue;
         }
         animal.x = x; animal.z = z;
+        animal.y = height;
         animal.root.position.set(x, height, z);
         animal.ready = true;
       }
@@ -129,7 +208,8 @@ export class Animals extends THREE.Group {
         animal.heading += (Math.random() - 0.5) * 2.4;
         animal.turnIn = 1 + Math.random() * 3;
       }
-      const speed = animal.type === 'chicken' ? 0.9 : 0.65;
+      animal.flee = Math.max(0, animal.flee - dt);
+      const speed = (animal.type === 'chicken' ? 0.9 : 0.65) * (animal.flee > 0 ? 4 : 1);
       const nx = animal.x + Math.sin(animal.heading) * speed * dt;
       const nz = animal.z - Math.cos(animal.heading) * speed * dt;
       const ground = this.surface(nx, nz);
@@ -140,9 +220,7 @@ export class Animals extends THREE.Group {
         // Move horizontally while smoothly adjusting to one-block elevation changes.
         animal.root.position.x = nx;
         animal.root.position.z = nz;
-        animal.root.position.y = THREE.MathUtils.damp(
-          animal.root.position.y, ground, 12, dt
-        );
+        animal.y = THREE.MathUtils.damp(animal.y, ground, 12, dt);
         walking = true;
       } else {
         animal.heading += Math.PI * (0.5 + Math.random());
@@ -150,13 +228,12 @@ export class Animals extends THREE.Group {
       }
       // Stay aligned with the current surface if the player changes blocks.
       if (currentGround !== null && !walking) {
-        animal.root.position.y = THREE.MathUtils.damp(
-          animal.root.position.y, currentGround, 12, dt
-        );
+        animal.y = THREE.MathUtils.damp(animal.y, currentGround, 12, dt);
       }
       animal.root.rotation.y = -animal.heading;
       animal.root.visible = animal.ready;
-      animal.phase += dt * 8;
+      this.updateEffects(animal, dt);
+      animal.phase += dt * (animal.flee > 0 ? 20 : 8);
       animal.legs.forEach((leg, index) => {
         leg.rotation.x = walking ? Math.sin(animal.phase + (index % 2 ? Math.PI : 0)) * 0.32 : 0;
       });

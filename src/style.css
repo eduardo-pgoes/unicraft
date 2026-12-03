@@ -84,3 +84,68 @@ h1 {
   font-size: 2em;
   color: white;
 }
+#crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  mix-blend-mode: difference;
+  background:
+    linear-gradient(white, white) center / 2px 100% no-repeat,
+    linear-gradient(white, white) center / 100% 2px no-repeat;
+}
+
+#interact-hint {
+  position: fixed;
+  top: calc(50% + 28px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: white;
+  font-size: 1.2em;
+  text-shadow: 2px 2px #3f3f3f;
+  pointer-events: none;
+}
+
+#dialog {
+  position: fixed;
+  left: 50%;
+  bottom: 120px;
+  transform: translateX(-50%);
+  width: min(720px, calc(100vw - 32px));
+  box-sizing: border-box;
+  min-height: 110px;
+  padding: 14px 18px 26px;
+  background-color: rgba(16, 16, 16, 0.85);
+  border: 4px solid rgb(147, 147, 147);
+  outline: 4px solid rgb(58, 58, 58);
+  color: white;
+  font-size: 1.4em;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+#dialog-name {
+  color: #ffff55;
+  margin-bottom: 6px;
+  text-shadow: 2px 2px #3f3f15;
+}
+
+#dialog-text {
+  text-shadow: 2px 2px #3f3f3f;
+}
+
+#dialog-next {
+  position: absolute;
+  right: 14px;
+  bottom: 6px;
+  color: #aaaaaa;
+  font-size: 0.8em;
+  animation: dialog-bob 0.8s ease-in-out infinite;
+}
+
+@keyframes dialog-bob {
+  50% { transform: translateY(-3px); }
+}
