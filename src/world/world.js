@@ -345,7 +345,7 @@ export class World extends THREE.Group {
     const chunk = this.getChunk(coords.chunk.x, coords.chunk.z);
 
     if (chunk) {
-      chunk.addBlock(
+      const added = chunk.addBlock(
         coords.block.x,
         coords.block.y,
         coords.block.z,
@@ -359,7 +359,9 @@ export class World extends THREE.Group {
       this.hideBlock(x, y + 1, z);
       this.hideBlock(x, y, z - 1);
       this.hideBlock(x, y, z + 1);
+      return added;
     }
+    return false;
   }
 
   /**
@@ -373,10 +375,10 @@ export class World extends THREE.Group {
     const chunk = this.getChunk(coords.chunk.x, coords.chunk.z);
 
     // Don't allow removing the first layer of blocks
-    if (coords.block.y === 0) return;
+    if (coords.block.y === 0) return null;
 
     if (chunk) {
-      chunk.removeBlock(
+      const removedId = chunk.removeBlock(
         coords.block.x,
         coords.block.y,
         coords.block.z
@@ -389,7 +391,9 @@ export class World extends THREE.Group {
       this.revealBlock(x, y + 1, z);
       this.revealBlock(x, y, z - 1);
       this.revealBlock(x, y, z + 1);
+      return removedId;
     }
+    return null;
   }
 
   /**

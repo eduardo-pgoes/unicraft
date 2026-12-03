@@ -3,6 +3,7 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { World } from '../world/world';
 import { blocks } from '../world/blocks';
 import { isTypingTarget } from '../ui/input';
+import { playPlace, playBreak } from '../audio/sfx';
 
 const CENTER_SCREEN = new THREE.Vector2();
 
@@ -342,18 +343,20 @@ export class Player {
       if (this.selectedCoords) {
         // If active block is an empty block, then we are in delete mode
         if (this.activeBlockId === blocks.empty.id) {
-          this.world.removeBlock(
+          const removedId = this.world.removeBlock(
             this.selectedCoords.x,
             this.selectedCoords.y,
             this.selectedCoords.z
           );
+          if (removedId !== null) playBreak(removedId);
         } else {
-          this.world.addBlock(
+          const added = this.world.addBlock(
             this.selectedCoords.x,
             this.selectedCoords.y,
             this.selectedCoords.z,
             this.activeBlockId
           );
+          if (added) playPlace(this.activeBlockId);
         }
 
         // If the tool isn't currently animating, trigger the animation
